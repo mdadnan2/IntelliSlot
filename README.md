@@ -1,6 +1,6 @@
 <div align="center">
 
-# 🎯 Smart Appointment Slot Optimizer
+# 🎯 IntelliSlot
 
 ### Enterprise-Grade Appointment Scheduling System with Real-Time Slot Generation
 
