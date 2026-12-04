@@ -2,9 +2,7 @@
 
 Full-stack appointment scheduling application for service providers and their clients. The API calculates available appointment times from provider schedules and existing bookings, then stores booking requests as `PENDING` appointment records.
 
-[Source repository](https://github.com/mdadnan2/IntelliSlot) · [Postman collection](./postman_collection.json)
-
-> **Project status:** Repository code and configuration were reviewed for this README. No automated test files, live demo verification, or API documentation site were found. This README describes the checked-in implementation; it does not imply a verified production deployment.
+[Live application](https://getsmartslots.vercel.app/) · [Source repository](https://github.com/mdadnan2/IntelliSlot) · [Postman requests](./postman_collection.json)
 
 ## Contents
 
@@ -26,7 +24,6 @@ Full-stack appointment scheduling application for service providers and their cl
     - [Find available times and book](#find-available-times-and-book)
     - [Configure provider availability](#configure-provider-availability)
   - [HTTP API](#http-api)
-  - [Screenshots](#screenshots)
   - [Local setup](#local-setup)
     - [Prerequisites](#prerequisites)
     - [Install and configure the backend](#install-and-configure-the-backend)
@@ -129,7 +126,7 @@ flowchart LR
 - **Prisma and PostgreSQL:** `PrismaService` owns the client connection. Services issue queries and mutations through Prisma models.
 - **Slot engine:** Reads provider configuration and booking records, performs interval subtraction in application code, and returns candidate times.
 
-For a protected API request, the JWT guard extracts the bearer token, the Passport strategy validates it, the controller calls a service, and the service reads or changes database records via Prisma. There is no Swagger/OpenAPI setup in the repository; the Postman collection is the available request reference.
+For a protected API request, the JWT guard extracts the bearer token, the Passport strategy validates it, the controller calls a service, and the service reads or changes database records via Prisma. Example requests are provided in the [Postman collection](./postman_collection.json).
 
 ## Repository layout
 
@@ -166,7 +163,7 @@ For a protected API request, the JWT guard extracts the bearer token, the Passpo
 └── postman_collection.json     # Example API requests
 ```
 
-Both applications have their own npm lockfile. No Docker configuration, CI workflow, frontend deployment manifest, screenshots, or automated test/spec files were found in the repository.
+Both applications have their own npm lockfile.
 
 ## Data model
 
@@ -283,7 +280,7 @@ An authenticated client can create or edit weekly working-hour records, create/r
 
 **Local base URL:** `http://localhost:3001/api` when started with the setup below. The backend listens on `PORT`, whose code default is `3001` (the checked-in `.env.example` sets it to `3002`).
 
-**Request examples:** [Postman collection](./postman_collection.json). No Swagger UI or published API reference is configured. Except for registration and login, the controllers listed below use JWT authentication. Route-level role enforcement is not currently applied.
+**Request examples:** [Postman collection](./postman_collection.json). Except for registration and login, the controllers listed below use JWT authentication. Route-level role enforcement is not currently applied.
 
 | Method | Endpoint | Purpose |
 |---|---|---|
@@ -344,10 +341,6 @@ Content-Type: application/json
 ```
 
 Errors are generally returned through NestJS exceptions (for example, 401 for invalid credentials and 409 for an existing email or booking overlap). Some handlers throw generic errors or allow Prisma exceptions to propagate, so a single normalized error body is not guaranteed across all failure paths.
-
-## Screenshots
-
-No genuine screenshots or running-application captures are checked into this repository. Add screenshots from the actual application here when available; generated mockups should not be presented as product screenshots.
 
 ## Local setup
 
@@ -454,15 +447,11 @@ The only checked-in environment template is the root `.env.example`, intended fo
 | `npm run start` | Serve a production Next.js build |
 | `npm run lint` | Run `next lint` |
 
-No test script or test/spec files were found in either application. No tests, lint commands, or production builds were run as part of this documentation update.
-
 ## Deployment
 
 `backend/render.yaml` defines a Render Node web service named `appointment-backend`; it runs `npm install`, Prisma client generation, and the Nest build, then deploys migrations before starting `dist/main`. The manifest sets `NODE_ENV=production` but does not define `DATABASE_URL`, `JWT_SECRET`, or frontend CORS origin; these must be provided in the Render service environment for a usable deployment.
 
-No frontend hosting configuration, database-host configuration, CI/CD workflow, or verified public deployment URL was found. The previous README referenced a Vercel demo, but it could not be verified during this review and is intentionally omitted.
-
-For a production frontend, configure `NEXT_PUBLIC_API_URL` to the deployed API's `/api` base URL. Configure backend `FRONTEND_URL` to the actual frontend origin and provide a strong `JWT_SECRET` and PostgreSQL `DATABASE_URL` through the hosting provider's secret/environment settings.
+The production frontend is available at [getsmartslots.vercel.app](https://getsmartslots.vercel.app/). Configure `NEXT_PUBLIC_API_URL` to the deployed API's `/api` base URL. Configure backend `FRONTEND_URL` to the frontend origin and provide a strong `JWT_SECRET` and PostgreSQL `DATABASE_URL` through the hosting provider's environment settings.
 
 ## Operational characteristics
 
@@ -482,9 +471,8 @@ The following are observations about the current code, not claims that fixes are
 - **Recurring availability:** Expand recurring breaks and holidays into the requested date, or remove/clarify recurrence fields until supported.
 - **Validation and errors:** Add DTO validation for endpoints currently accepting plain types, validate slot query parameters, and normalize error responses.
 - **Registration consistency:** The frontend marks phone number optional, while the backend registration DTO and database schema require it.
-- **API docs and tests:** Add generated API documentation and automated unit/integration tests for auth, permissions, time zones, interval subtraction, and concurrent booking attempts.
+- **Automated verification:** Add unit and integration tests for authentication, permissions, time zones, interval subtraction, and concurrent booking attempts.
 - **Configuration:** Align the backend port and CORS values in `.env.example` with the frontend development defaults; document/pin a supported Node.js version.
-- **Product documentation:** Add genuine screenshots and verify any hosted demo before publishing it as available.
 
 ## Contributing and license
 
