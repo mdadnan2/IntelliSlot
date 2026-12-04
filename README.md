@@ -1,808 +1,504 @@
-<div align="center">
+# IntelliSlot
 
-# 🎯 Smart Appointment Slot Optimizer
+Full-stack appointment scheduling application for service providers and their clients. The API calculates available appointment times from provider schedules and existing bookings, then stores booking requests as `PENDING` appointment records.
 
-### Enterprise-Grade Appointment Scheduling System with Real-Time Slot Generation
+[Source repository](https://github.com/mdadnan2/IntelliSlot) · [Postman collection](./postman_collection.json)
 
-[![Live Demo](https://img.shields.io/badge/demo-live-success?style=for-the-badge&logo=vercel)](https://getsmartslots.vercel.app/)
-[![GitHub](https://img.shields.io/badge/GitHub-Repository-181717?style=for-the-badge&logo=github)](https://github.com/mdadnan2/Smart-Appointment-Slot-Optimizer)
-[![LinkedIn](https://img.shields.io/badge/LinkedIn-Connect-0077B5?style=for-the-badge&logo=linkedin)](https://www.linkedin.com/in/mohammadadnan01/)
+> **Project status:** Repository code and configuration were reviewed for this README. No automated test files, live demo verification, or API documentation site were found. This README describes the checked-in implementation; it does not imply a verified production deployment.
 
-**[Live Demo](https://getsmartslots.vercel.app/)** • **[Documentation](#api-documentation)** • **[Installation](#installation--setup-local)** • **[Architecture](#system-architecture-backend-focused)**
+## Contents
 
-</div>
-
----
-
-## 📋 Table of Contents
-
-- [Overview](#-overview)
-- [Demo Credentials](#-demo-credentials)
-- [Key Features](#-key-features)
-- [Tech Stack](#-tech-stack)
-- [System Architecture](#system-architecture-backend-focused)
-- [API Documentation](#api-documentation)
-- [Database Design](#database-design)
-- [Installation & Setup](#installation--setup-local)
+- [Overview](#overview)
+- [Problem and approach](#problem-and-approach)
+- [Implemented features](#implemented-features)
+- [Technology stack](#technology-stack)
+- [Architecture](#architecture)
+- [Repository layout](#repository-layout)
+- [Data model](#data-model)
+- [Authentication and security notes](#authentication-and-security-notes)
+- [Core workflows](#core-workflows)
+- [HTTP API](#http-api)
+- [Screenshots](#screenshots)
+- [Local setup](#local-setup)
+- [Environment variables](#environment-variables)
+- [Scripts and verification](#scripts-and-verification)
 - [Deployment](#deployment)
-- [Author](#-author)
+- [Operational characteristics](#operational-characteristics)
+- [Known limitations and possible next steps](#known-limitations-and-possible-next-steps)
+- [Contributing and license](#contributing-and-license)
 
----
+## Overview
 
-## 🚀 Overview
+IntelliSlot is a scheduling system with separate provider and patient interfaces. Providers configure services, working shifts, breaks, and holidays. Patients can browse providers, request a service at an available time, and review appointments. The backend uses PostgreSQL through Prisma and calculates slots on request rather than storing a pre-generated slot inventory.
 
-A **production-ready full-stack application** that revolutionizes appointment scheduling by dynamically generating conflict-free time slots in real-time, eliminating the need for database storage of pre-generated slots.
+The implementation is technically interesting because slot generation combines schedule rules, provider time zones, holidays, breaks, and active appointments. Appointment creation also runs its overlap check and insert inside a Prisma transaction. The transaction does not use an explicit lock, so it should not be treated as a complete concurrency guarantee (see [limitations](#known-limitations-and-possible-next-steps)).
 
-### The Problem
-Traditional appointment systems store thousands of pre-generated slots in databases, causing:
-- Database bloat and performance degradation
-- Synchronization issues between slots and bookings
-- Maintenance overhead for slot regeneration
-- Scalability challenges
+## Problem and approach
 
-### The Solution
-This system computes available slots **on-demand** by processing:
-- Provider working hours and availability
-- Break intervals (lunch, prayer times, emergency blocks)
-- Existing appointments and bookings
-- Service duration requirements
-- Holiday and special day-off management
+Fixed appointment inventories can become stale when schedules or bookings change. This project instead computes available intervals when a client requests a date:
 
-### Target Audience
-- 🏥 Healthcare providers and clinics
-- 💼 Consultants and professional services
-- 💇 Salons and beauty services
-- 🎓 Educational institutions
-- 🔧 Service-based businesses
+1. Load the provider's active working hours, holiday entry, breaks, and pending or confirmed appointments for that date.
+2. Convert the working hours into intervals in the provider's configured time zone.
+3. Subtract break and appointment intervals.
+4. Divide remaining intervals into consecutive slots using the requested service duration.
+5. Exclude past start times for the current day and return the slots as ISO date-time strings.
 
-### Technical Highlights
-- **Backend-Driven Architecture** with modular design patterns
-- **Transaction-Based Booking** preventing double-booking with row-level locking
-- **RESTful API Design** following industry best practices
-- **JWT Authentication** with role-based access control
-- **Real-Time Slot Calculation** with optimized algorithms
+The frontend uses those slots to present a booking flow. On submission, the API performs a separate overlap check before creating a `PENDING` appointment.
 
----
+## Implemented features
 
-## 🎫 Demo Credentials
+### Patient-facing
 
-Test the application with these pre-configured accounts:
+- Register and sign in with email and password.
+- Browse provider profiles and active services.
+- Request available times by provider, date, and duration.
+- Create an appointment request and view appointment history.
+- View a patient dashboard with upcoming and recent appointments.
 
-### 👨‍⚕️ Provider Account (Admin)
-```
-Email: admin@test.com
-Password: password123
-Role: ADMIN
-```
-**Capabilities:**
-- Manage services and pricing
-- Configure working hours and breaks
-- View all appointments and analytics
-- Update appointment statuses
-- Access admin dashboard
+### Provider-facing
 
-### 👤 Patient Account (User)
-```
-Email: patient@test.com
-Password: password123
-Role: USER
-```
-**Capabilities:**
-- Browse available providers
-- Book appointments
-- View personal appointment history
-- Cancel appointments
-- Receive booking confirmations
-
-> **Note:** You can also register a new account to test the registration flow.
-
----
-
-## ✨ Key Features
-
-### 🔧 Backend Features
-- ⚡ **Dynamic Slot Generation Engine** – Real-time slot calculation without database storage
-- 🔒 **Transaction-Based Booking** – Prevents double-booking with row-level locking
-- 🔐 **JWT Authentication** – Secure token-based auth with bcrypt password hashing
-- 👥 **Role-Based Access Control** – Admin (Provider) and User (Patient) roles
-- 🏗️ **RESTful API Architecture** – Clean, modular design following REST principles
-- ⏰ **Working Hours Management** – Day-wise availability with timezone support
-- ☕ **Break Management System** – Lunch breaks, prayer times, emergency blocks
-- 🏖️ **Holiday Management** – Recurring holidays and special days off
-- 📊 **Analytics & Reporting** – Dashboard statistics and monthly trends
-- ✅ **Input Validation** – Request validation using class-validator and Zod
-- 🛡️ **Error Handling** – Centralized exception handling with meaningful responses
-
-### 🎨 Frontend Features
-- 📱 **Responsive Dashboard** – Real-time statistics with interactive charts
-- 📅 **Appointment Management** – View, update, and cancel appointments
-- 🔑 **Authentication UI** – Login and registration with NextAuth.js
-- 🎯 **Status Management** – Track appointment lifecycle (Pending → Confirmed → Completed)
-- 📊 **Interactive Charts** – Visual analytics using Recharts
-- 🔔 **Toast Notifications** – Real-time user feedback
-- ✨ **Modern UI/UX** – Clean interface with Tailwind CSS
-
----
-
-## 🛠️ Tech Stack
+- Manage provider profile, services, working shifts, breaks, and holidays.
+- View appointments and update their status.
+- View dashboard statistics and daily/monthly appointment summaries.
 
 ### Backend
-- **Language:** TypeScript
-- **Framework:** NestJS (Node.js)
-- **Database:** PostgreSQL
-- **ORM:** Prisma
-- **Authentication:** JWT (@nestjs/jwt, passport-jwt) with bcrypt
-- **Validation:** class-validator, class-transformer, Zod
-- **Date Handling:** date-fns, date-fns-tz
-- **Architecture:** Modular architecture with dependency injection
 
-### Frontend
-- **Framework:** Next.js 14 (App Router)
-- **Language:** TypeScript
-- **Styling:** Tailwind CSS
-- **HTTP Client:** Axios
-- **Authentication:** NextAuth.js
-- **Charts:** Recharts
-- **Icons:** Lucide React
-- **Date Utilities:** date-fns
-- **Utilities:** clsx, tailwind-merge
+- NestJS modules for authentication, users, providers, services, schedules, appointments, slots, and analytics.
+- JWT bearer authentication and bcrypt password hashing.
+- DTO validation where request DTOs are used, through a global NestJS validation pipe.
+- PostgreSQL persistence via Prisma, schema migrations, and a sample seed script.
+- Appointment list filtering by provider, user, and status, with a default maximum page size of 100 in the service.
 
-### DevOps & Tools
-- **Version Control:** Git
-- **Package Manager:** npm
-- **Database Migration:** Prisma Migrate
-- **Deployment:** Vercel (Frontend), Render (Backend), Neon (Database)
-- **Environment Management:** dotenv
+The code includes holiday and break `isRecurring` fields, but the slot calculation currently queries date-specific records and does not expand recurring rules into future dates. The UI and API expose different levels of behavior in some areas; see [known limitations](#known-limitations-and-possible-next-steps).
 
----
+## Technology stack
 
-## System Architecture (Backend Focused)
+| Area | Technologies present in the repository |
+|---|---|
+| Frontend | Next.js 14 App Router, React 18, Tailwind CSS |
+| Frontend language and HTTP | TypeScript, Axios |
+| UI and date utilities | Recharts, Lucide React, date-fns, clsx, tailwind-merge |
+| Backend | Node.js, NestJS 10, TypeScript |
+| Database and ORM | PostgreSQL, Prisma 5 |
+| Authentication | Passport JWT, `@nestjs/jwt`, bcrypt |
+| Request validation | class-validator, class-transformer, NestJS `ValidationPipe` |
+| Date and time zones | date-fns, date-fns-tz |
+| API examples | `postman_collection.json` |
+| Deployment configuration | Render backend manifest (`backend/render.yaml`) |
 
-### Architecture Pattern
-The backend follows a **modular architecture** with clear separation of concerns:
+`next-auth`, Zod, and other packages also appear in manifests, but no active NextAuth or Zod integration was found in the inspected application flow. They are not described here as implemented features.
 
-```
-Request → Controller → Service → Repository → Database
-                ↓
-         DTO Validation
-                ↓
-         Business Logic
-                ↓
-         Response Formatting
-```
+## Architecture
 
-### Folder Structure
-```
-backend/
-├── src/
-│   ├── auth/                 # Authentication module (JWT, guards)
-│   ├── providers/            # Provider management (CRUD operations)
-│   ├── services/             # Service definitions and pricing
-│   ├── working-hours/        # Day-wise availability management
-│   ├── breaks/               # Break interval management
-│   ├── holidays/             # Holiday management
-│   ├── appointments/         # Booking logic with transactions
-│   ├── slot-engine/          # Core: Dynamic slot calculation algorithm
-│   ├── analytics/            # Dashboard statistics and reports
-│   ├── users/                # User management
-│   ├── common/               # Shared utilities, decorators, guards
-│   │   ├── decorators/       # Custom decorators (CurrentUser, Roles)
-│   │   ├── guards/           # Auth guards, role guards
-│   │   └── filters/          # Exception filters
-│   ├── app.module.ts         # Root application module
-│   └── main.ts               # Application entry point
-├── prisma/
-│   ├── schema.prisma         # Database schema definition
-│   ├── migrations/           # Database migration files
-│   └── seed.ts               # Database seeding script
-├── check-data.ts             # Data verification utility
-└── check-users.ts            # User verification utility
+```mermaid
+flowchart LR
+    Browser[Next.js browser application]
+    API[NestJS REST API<br/>/api]
+    Auth[JWT strategy and guards]
+    Modules[Feature modules and services]
+    Slot[Slot engine]
+    Prisma[Prisma client]
+    DB[(PostgreSQL)]
+
+    Browser -->|Axios JSON requests<br/>Bearer token from localStorage| API
+    API --> Auth
+    Auth --> Modules
+    Modules --> Slot
+    Modules --> Prisma
+    Slot --> Prisma
+    Prisma --> DB
 ```
 
-### Request Flow Example (Booking Appointment)
-1. **Controller** receives POST request at `/api/appointments`
-2. **DTO Validation** validates request body using class-validator
-3. **Auth Guard** verifies JWT token and extracts user
-4. **Service Layer** checks slot availability
-5. **Transaction** begins to prevent race conditions
-6. **Database** locks relevant rows and creates appointment
-7. **Transaction** commits if successful, rolls back on conflict
-8. **Response** returns created appointment or error
+### Components and request flow
 
-### Core Algorithm: Slot Engine
-The slot engine is the heart of the system:
+- **Next.js frontend:** App Router pages provide login/registration, patient booking and appointment views, and provider dashboards. `frontend/lib/api.ts` configures Axios and adds the bearer token from browser `localStorage`.
+- **NestJS API:** `backend/src/main.ts` configures CORS, a global validation pipe, the `/api` prefix, and a small `/health` handler. Feature modules keep controllers and services grouped by domain.
+- **Prisma and PostgreSQL:** `PrismaService` owns the client connection. Services issue queries and mutations through Prisma models.
+- **Slot engine:** Reads provider configuration and booking records, performs interval subtraction in application code, and returns candidate times.
 
-```typescript
-1. Fetch provider's working hours for requested date
-2. Create time intervals from start to end time
-3. Subtract break intervals (lunch, prayer, etc.)
-4. Subtract booked appointment intervals
-5. Filter intervals matching service duration
-6. Return available slots as JSON
+For a protected API request, the JWT guard extracts the bearer token, the Passport strategy validates it, the controller calls a service, and the service reads or changes database records via Prisma. There is no Swagger/OpenAPI setup in the repository; the Postman collection is the available request reference.
+
+## Repository layout
+
+```text
+.
+├── backend/
+│   ├── prisma/
+│   │   ├── migrations/          # Database migration history
+│   │   ├── schema.prisma        # PostgreSQL models, relations, enums, indexes
+│   │   └── seed.ts              # Local sample data
+│   ├── src/
+│   │   ├── auth/                # Registration, login, JWT strategy and guards
+│   │   ├── appointments/        # Appointment API and booking operations
+│   │   ├── slot-engine/         # On-demand slot calculation
+│   │   ├── providers/           # Provider profiles
+│   │   ├── services/            # Provider service catalog
+│   │   ├── working-hours/       # Weekly shift configuration
+│   │   ├── breaks/              # Provider break records
+│   │   ├── holidays/            # Provider holiday records
+│   │   ├── analytics/           # Dashboard and monthly summaries
+│   │   ├── users/               # User profile reads and updates
+│   │   ├── common/              # Prisma service
+│   │   ├── app.module.ts        # Feature module registration
+│   │   └── main.ts              # API bootstrap and HTTP configuration
+│   ├── render.yaml              # Render web service build/start commands
+│   └── package.json             # Backend scripts and dependencies
+├── frontend/
+│   ├── app/                     # App Router pages and dashboard route group
+│   ├── components/              # Shared layout, feedback, and dashboard UI
+│   ├── lib/api.ts               # Axios client and bearer-token interceptor
+│   └── package.json             # Frontend scripts and dependencies
+├── .env.example                 # Backend environment template
+├── create-provider.sql          # Standalone provider SQL helper
+└── postman_collection.json     # Example API requests
 ```
 
-This approach ensures slots are always accurate and reflect real-time availability.
+Both applications have their own npm lockfile. No Docker configuration, CI workflow, frontend deployment manifest, screenshots, or automated test/spec files were found in the repository.
 
----
+## Data model
 
-## API Documentation
+The schema is defined in `backend/prisma/schema.prisma`.
 
-**Base URL:** `http://localhost:3000/api` (Development)
+```mermaid
+erDiagram
+    USER ||--o| PROVIDER : has
+    USER ||--o{ APPOINTMENT : books
+    PROVIDER ||--o{ WORKING_HOUR : configures
+    PROVIDER ||--o{ BREAK : blocks
+    PROVIDER ||--o{ HOLIDAY : closes
+    PROVIDER ||--o{ SERVICE : offers
+    PROVIDER ||--o{ APPOINTMENT : receives
+    SERVICE ||--o{ APPOINTMENT : identifies
 
-**Postman Collection:** A complete Postman collection is available at the root directory (`postman_collection.json`) for easy API testing.
-
-**Authentication:** Bearer Token (JWT) in Authorization header
-
-### Authentication Endpoints
-
-| Method | Endpoint | Description | Auth Required |
-|--------|----------|-------------|---------------|
-| POST | `/auth/register` | Register new user | No |
-| POST | `/auth/login` | Login and receive JWT token | No |
-
-### Provider Endpoints
-
-| Method | Endpoint | Description | Auth Required |
-|--------|----------|-------------|---------------|
-| GET | `/providers` | Get all providers | Yes |
-| POST | `/providers` | Create provider profile | Yes (Admin) |
-| GET | `/providers/:id` | Get provider by ID | Yes |
-| PATCH | `/providers/:id` | Update provider | Yes (Admin) |
-| DELETE | `/providers/:id` | Delete provider | Yes (Admin) |
-
-### Working Hours Endpoints
-
-| Method | Endpoint | Description | Auth Required |
-|--------|----------|-------------|---------------|
-| POST | `/working-hours` | Create working hours | Yes (Admin) |
-| GET | `/working-hours?providerId=xxx` | Get working hours | Yes |
-| PATCH | `/working-hours/:id` | Update working hours | Yes (Admin) |
-| DELETE | `/working-hours/:id` | Delete working hours | Yes (Admin) |
-
-### Service Endpoints
-
-| Method | Endpoint | Description | Auth Required |
-|--------|----------|-------------|---------------|
-| POST | `/services` | Create service | Yes (Admin) |
-| GET | `/services?providerId=xxx` | Get services | Yes |
-| PATCH | `/services/:id` | Update service | Yes (Admin) |
-| DELETE | `/services/:id` | Delete service | Yes (Admin) |
-
-### Break Endpoints
-
-| Method | Endpoint | Description | Auth Required |
-|--------|----------|-------------|---------------|
-| POST | `/breaks` | Create break | Yes (Admin) |
-| GET | `/breaks?providerId=xxx` | Get breaks | Yes |
-| DELETE | `/breaks/:id` | Delete break | Yes (Admin) |
-
-### Holiday Endpoints
-
-| Method | Endpoint | Description | Auth Required |
-|--------|----------|-------------|---------------|
-| POST | `/holidays` | Create holiday | Yes (Admin) |
-| GET | `/holidays?providerId=xxx` | Get holidays | Yes |
-| DELETE | `/holidays/:id` | Delete holiday | Yes (Admin) |
-
-### Slot Engine (Core)
-
-| Method | Endpoint | Description | Auth Required |
-|--------|----------|-------------|---------------|
-| GET | `/slots?providerId=xxx&date=2024-01-15&duration=30` | Get available slots | Yes |
-
-### Appointment Endpoints
-
-| Method | Endpoint | Description | Auth Required |
-|--------|----------|-------------|---------------|
-| POST | `/appointments` | Book appointment | Yes |
-| GET | `/appointments?providerId=xxx` | Get appointments | Yes |
-| GET | `/appointments/:id` | Get appointment by ID | Yes |
-| PATCH | `/appointments/:id/status` | Update appointment status | Yes (Admin) |
-| PATCH | `/appointments/:id/cancel` | Cancel appointment | Yes |
-
-### Analytics Endpoints
-
-| Method | Endpoint | Description | Auth Required |
-|--------|----------|-------------|---------------|
-| GET | `/analytics/dashboard?providerId=xxx` | Get dashboard stats | Yes (Admin) |
-| GET | `/analytics/monthly-trend?providerId=xxx&year=2024&month=1` | Get monthly trends | Yes (Admin) |
-
----
-
-## Database Design
-
-### Database Choice
-**PostgreSQL** was chosen for its:
-- ACID compliance for transaction safety
-- Row-level locking to prevent race conditions
-- Strong support for date/time operations
-- JSON data type support for flexible fields
-- Excellent performance with proper indexing
-
-### Entity Relationships
-
-**User** (1) ↔ (1) **Provider**  
-A user can have one provider profile (for service providers)
-
-**Provider** (1) ↔ (M) **WorkingHour**  
-A provider has multiple working hour configurations (one per day)
-
-**Provider** (1) ↔ (M) **Service**  
-A provider offers multiple services with different durations
-
-**Provider** (1) ↔ (M) **Break**  
-A provider can have multiple breaks (lunch, prayer, emergency) with recurring options
-
-**Provider** (1) ↔ (M) **Holiday**  
-A provider can have multiple holidays with recurring options
-
-**Provider** (1) ↔ (M) **Appointment**  
-A provider has multiple appointments
-
-**User** (1) ↔ (M) **Appointment**  
-A user (patient) can book multiple appointments
-
-**Service** (1) ↔ (M) **Appointment**  
-A service can be booked in multiple appointments
-
-### Indexing Strategy
-- **User.email** – Unique index for fast login queries
-- **Appointment.providerId** – Index for provider appointment lookups
-- **Appointment.startTime, endTime** – Composite index for slot conflict detection
-- **WorkingHour.providerId, dayOfWeek** – Composite index for availability queries
-
-### Appointment Status Lifecycle
-```
-PENDING → CONFIRMED → COMPLETED
-         ↓
-      CANCELLED / NO_SHOW
+    USER {
+      string id PK
+      string email UK
+      string name
+      enum role
+    }
+    PROVIDER {
+      string id PK
+      string userId FK,UK
+      string specialty
+      string timezone
+    }
+    WORKING_HOUR {
+      string id PK
+      string providerId FK
+      enum dayOfWeek
+      string startTime
+      string endTime
+      boolean isActive
+    }
+    SERVICE {
+      string id PK
+      string providerId FK
+      string name
+      int duration
+      float price
+      boolean isActive
+    }
+    BREAK {
+      string id PK
+      string providerId FK
+      datetime startTime
+      datetime endTime
+      boolean isRecurring
+    }
+    HOLIDAY {
+      string id PK
+      string providerId FK
+      date date
+      boolean isRecurring
+    }
+    APPOINTMENT {
+      string id PK
+      string providerId FK
+      string userId FK
+      string serviceId FK
+      datetime startTime
+      datetime endTime
+      enum status
+    }
 ```
 
----
+`User.email` and `Provider.userId` are unique. Relations use cascading deletes. Indexes cover user email; provider/user ownership; provider schedule lookups; provider break and holiday dates; active services; appointment provider/time/status conflict lookups; user appointment history; and provider status/time analytics. There is no database exclusion constraint preventing overlapping appointments.
 
-## Environment Variables
+Appointment statuses are `PENDING`, `CONFIRMED`, `COMPLETED`, `CANCELLED`, and `NO_SHOW`. The slot engine treats pending and confirmed appointments as unavailable.
 
-### Backend (.env)
+## Authentication and security notes
 
-```env
-# Database
-DATABASE_URL="postgresql://user:password@localhost:5432/appointment_db"
+- Registration and login are public endpoints. Passwords are hashed with bcrypt using a cost argument of 10.
+- Successful authentication returns a signed JWT. The default expiry is seven days unless `JWT_EXPIRES_IN` is set.
+- Other API controllers apply `JwtAuthGuard`; the frontend sends the token as `Authorization: Bearer …`.
+- The frontend stores the token and user information in `localStorage`.
+- A global `ValidationPipe` enables `whitelist` and `transform` for decorated DTOs. The degree of validation varies because some endpoints use plain TypeScript types or DTOs without validation decorators.
 
-# JWT Authentication
-JWT_SECRET="your-secret-key-change-in-production"
-JWT_EXPIRES_IN="7d"
+**Authorization is incomplete in the current implementation.** A roles decorator and `RolesGuard` exist, but the guard is not registered or applied to the controllers. Most protected routes require a valid token but do not enforce provider/patient role or record ownership. Registration accepts a client-supplied `role`, including `ADMIN`. Do not expose this implementation to untrusted users or use it for sensitive data without addressing those access-control gaps. The JWT fallback secret in code is also a development placeholder; configure a strong `JWT_SECRET` for any deployment.
 
-# Server Configuration
-PORT=3000
-NODE_ENV="development"
+## Core workflows
 
-# CORS
-FRONTEND_URL="http://localhost:3001"
+### Find available times and book
+
+```mermaid
+sequenceDiagram
+    actor Patient
+    participant UI as Next.js booking page
+    participant API as NestJS API
+    participant Engine as Slot engine
+    participant DB as PostgreSQL via Prisma
+    Patient->>UI: Choose provider, service, and date
+    UI->>API: GET /api/slots with duration
+    API->>Engine: Generate slots
+    Engine->>DB: Read schedule, holiday, breaks, appointments
+    DB-->>Engine: Provider scheduling data
+    Engine-->>UI: Candidate ISO time intervals
+    Patient->>UI: Select a time and submit
+    UI->>API: POST /api/appointments
+    API->>DB: Transaction: check overlapping active appointment
+    API->>DB: Insert PENDING appointment if no overlap found
+    DB-->>UI: Appointment or conflict/error
 ```
 
-**Variable Descriptions:**
-- `DATABASE_URL` – PostgreSQL connection string (required)
-- `JWT_SECRET` – Secret key for signing JWT tokens (required, change in production)
-- `JWT_EXPIRES_IN` – Token expiration time (default: 7 days)
-- `PORT` – Backend server port (default: 3000)
-- `NODE_ENV` – Environment mode (development/production)
-- `FRONTEND_URL` – Frontend URL for CORS configuration
+The API's create operation checks for time overlap against pending and confirmed appointments, then inserts a pending appointment in a Prisma transaction. It does not call the slot engine during creation and does not validate that the requested service belongs to the provider, that the user matches the authenticated principal, or that the requested interval is one of the generated slots. A concurrent booking can also race between the overlap check and insert because the transaction does not take an explicit lock or rely on a database overlap constraint.
 
-### Frontend (.env.local)
+### Configure provider availability
 
-```env
-NEXT_PUBLIC_API_URL="http://localhost:3000/api"
+An authenticated client can create or edit weekly working-hour records, create/remove break records, and create/remove holidays through the corresponding resource APIs. Slot generation reads those records when a date is requested. The schema stores recurrence flags, but recurring breaks and holidays are not expanded by the current slot query.
+
+## HTTP API
+
+**Local base URL:** `http://localhost:3001/api` when started with the setup below. The backend listens on `PORT`, whose code default is `3001` (the checked-in `.env.example` sets it to `3002`).
+
+**Request examples:** [Postman collection](./postman_collection.json). No Swagger UI or published API reference is configured. Except for registration and login, the controllers listed below use JWT authentication. Route-level role enforcement is not currently applied.
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| `POST` | `/auth/register` | Register a user and return user plus token |
+| `POST` | `/auth/login` | Authenticate and return user plus token |
+| `GET` | `/users/:id` | Read a user profile |
+| `PATCH` | `/users/:id` | Update name and/or phone |
+| `GET` | `/providers` | List providers |
+| `POST` | `/providers` | Create a provider profile |
+| `GET` | `/providers/:id` | Read a provider with working hours and services |
+| `PATCH` | `/providers/:id` | Update a provider profile |
+| `DELETE` | `/providers/:id` | Delete a provider profile |
+| `GET` | `/services?providerId=…` | List active services for a provider |
+| `POST` | `/services` | Create a service |
+| `PATCH` | `/services/:id` | Update a service |
+| `DELETE` | `/services/:id` | Deactivate a service |
+| `GET` | `/working-hours?providerId=…` | List working hours |
+| `POST` | `/working-hours` | Add a working-hour shift |
+| `PATCH` | `/working-hours/:id` | Update a shift |
+| `DELETE` | `/working-hours/:id` | Delete a shift |
+| `GET` | `/breaks?providerId=…` | List break records |
+| `POST` | `/breaks` | Create a break |
+| `DELETE` | `/breaks/:id` | Delete a break |
+| `GET` | `/holidays?providerId=…` | List holidays |
+| `POST` | `/holidays` | Create a holiday |
+| `DELETE` | `/holidays/:id` | Delete a holiday |
+| `GET` | `/slots?providerId=…&date=…&duration=…` | Calculate available slots |
+| `GET` | `/appointments?providerId=…&userId=…&status=…` | List appointments with optional filters |
+| `POST` | `/appointments` | Create a pending appointment |
+| `GET` | `/appointments/:id` | Read an appointment |
+| `PATCH` | `/appointments/:id/status` | Change appointment status |
+| `PATCH` | `/appointments/:id/cancel` | Set status to `CANCELLED` |
+| `GET` | `/analytics/dashboard?providerId=…` | Return patient, daily, and monthly summary data |
+| `GET` | `/analytics/monthly-trend?providerId=…&year=…&month=…` | Return per-day appointment counts for a month |
+
+The health handler is mounted at `/health` (without the `/api` prefix) and returns `{ "status": "ok" }`.
+
+Example login request and response shape:
+
+```http
+POST /api/auth/login
+Content-Type: application/json
+
+{"email":"person@example.com","password":"your-password"}
 ```
 
-**Variable Descriptions:**
-- `NEXT_PUBLIC_API_URL` – Backend API base URL (required)
+```json
+{
+  "user": {
+    "id": "<user-id>",
+    "email": "person@example.com",
+    "name": "Example Person",
+    "role": "USER",
+    "phone": "<phone>"
+  },
+  "token": "<jwt>"
+}
+```
 
----
+Errors are generally returned through NestJS exceptions (for example, 401 for invalid credentials and 409 for an existing email or booking overlap). Some handlers throw generic errors or allow Prisma exceptions to propagate, so a single normalized error body is not guaranteed across all failure paths.
 
-## Installation & Setup (Local)
+## Screenshots
+
+No genuine screenshots or running-application captures are checked into this repository. Add screenshots from the actual application here when available; generated mockups should not be presented as product screenshots.
+
+## Local setup
 
 ### Prerequisites
-- Node.js 18+ installed
-- PostgreSQL 14+ installed (or Supabase account)
-- npm or yarn package manager
-- Git
 
-### Step 1: Clone Repository
+- Node.js and npm compatible with the checked-in Next.js 14 and NestJS 10 dependencies. The repository does not pin a Node.js version.
+- PostgreSQL database accessible from the backend.
+- Git.
+
+### Install and configure the backend
+
+From the repository root:
+
 ```bash
-git clone https://github.com/yourusername/smart-appointment-slot-optimizer.git
-cd smart-appointment-slot-optimizer
+git clone https://github.com/mdadnan2/IntelliSlot.git
+cd IntelliSlot
+cd backend
+npm ci
 ```
 
-### Step 2: Setup Backend
+Copy the root environment template into `backend/.env` and edit it for your local database. For example, from the repository root:
 
 ```bash
-# Navigate to backend directory
-cd backend
+cp .env.example backend/.env
+```
 
-# Install dependencies
-npm install
+Set `DATABASE_URL` and `JWT_SECRET`. Set `PORT=3001` if using the frontend's default API URL. Apply migrations, generate the client, and start the API:
 
-# Create environment file
-cp .env.example .env
-
-# Edit .env and update DATABASE_URL and JWT_SECRET
-# Example: DATABASE_URL="postgresql://user:password@localhost:5432/appointment_db"
-
-# Generate Prisma Client
+```bash
 npm run prisma:generate
-
-# Run database migrations
 npm run prisma:migrate
-
-# (Optional) Seed database with sample data
-npm run prisma:seed
-
-# Start backend server
 npm run start:dev
 ```
 
-Backend will run on: `http://localhost:3000`
-
-### Step 3: Setup Frontend
+`prisma:migrate` is the development migration command and may prompt for a migration name if a schema change is pending. For an empty database, it applies the repository migration history. To insert the included sample data, in another backend terminal run:
 
 ```bash
-# Open new terminal and navigate to frontend directory
+npm run prisma:seed
+```
+
+The seed script creates local sample provider and patient accounts, services, weekday availability, and a sample appointment. Its source includes the development login `admin@test.com` / `password123` and `patient@test.com` / `password123`; do not reuse those credentials outside a local development database.
+
+### Install and start the frontend
+
+In another terminal from the repository root:
+
+```bash
 cd frontend
+npm ci
+```
 
-# Install dependencies
-npm install
+Create `frontend/.env.local` with:
 
-# Create environment file
-echo "NEXT_PUBLIC_API_URL=http://localhost:3000/api" > .env.local
+```env
+NEXT_PUBLIC_API_URL=http://localhost:3001/api
+```
 
-# Start frontend development server
+Start the frontend:
+
+```bash
 npm run dev
 ```
 
-Frontend will run on: `http://localhost:3001`
+The frontend script uses port `3000`. Open `http://localhost:3000`; the API is at `http://localhost:3001/api` and its health check is `http://localhost:3001/health`. Set backend `FRONTEND_URL=http://localhost:3000` so CORS matches the frontend origin. Note that the checked-in `.env.example` currently sets `PORT=3002` and `FRONTEND_URL=http://localhost:3001`, so adjust those values for this local configuration.
 
-### Step 4: Verify Installation
+## Environment variables
 
-1. Open browser and navigate to `http://localhost:3001`
-2. Login with demo credentials or register a new account
-3. Test the appointment booking flow
-4. Backend API: `http://localhost:3000/api`
+The only checked-in environment template is the root `.env.example`, intended for the backend. Values below describe the template and code fallbacks; use private local values in `.env` files and do not commit secrets.
 
-**Quick Test:**
-```bash
-# Test backend health
-curl http://localhost:3000/api
+| Variable | Purpose | Required | Example / default |
+|---|---|---|---|
+| `DATABASE_URL` | PostgreSQL connection string consumed by Prisma | Yes | `postgresql://USER:PASSWORD@localhost:5432/appointment_db?schema=public` |
+| `JWT_SECRET` | Secret used to sign and validate JWTs | Yes for non-local use | `replace-with-a-long-random-secret` |
+| `JWT_EXPIRES_IN` | JWT lifetime | No | `7d` |
+| `PORT` | Backend listen port | No | Code default `3001`; template `3002` |
+| `NODE_ENV` | Runtime environment label | No | `development` |
+| `FRONTEND_URL` | Single allowed CORS origin | No | Template `http://localhost:3001`; frontend dev server `http://localhost:3000` |
+| `NEXT_PUBLIC_API_URL` | Frontend API base URL | No, code fallback exists | `http://localhost:3001/api` |
 
-# Test authentication
-curl -X POST http://localhost:3000/api/auth/login \
-  -H "Content-Type: application/json" \
-  -d '{"email":"patient@test.com","password":"password123"}'
-```
+`NEXT_PUBLIC_API_URL` is not listed in `.env.example`; configure it in `frontend/.env.local` or the frontend hosting environment. The application code currently falls back to `http://localhost:3001/api`.
 
----
+## Scripts and verification
 
-## Available Scripts / Commands
+### Backend (`cd backend`)
 
-### Backend Commands
+| Command | Description |
+|---|---|
+| `npm run start:dev` | Start NestJS in watch mode |
+| `npm run build` | Compile backend with Nest CLI |
+| `npm run start` | Start via Nest CLI |
+| `npm run start:prod` | Run `dist/main` |
+| `npm run prisma:generate` | Generate Prisma client |
+| `npm run prisma:migrate` | Run `prisma migrate dev` |
+| `npm run prisma:migrate:deploy` | Apply migrations for deployment |
+| `npm run prisma:seed` | Run the sample data seed |
+| `npm run prisma:studio` | Launch Prisma Studio |
 
-```bash
-# Development
-npm run start:dev          # Start backend in development mode with hot reload
-npm run start              # Start backend in standard mode
+### Frontend (`cd frontend`)
 
-# Production
-npm run build              # Build backend for production
-npm run start:prod         # Start backend in production mode
+| Command | Description |
+|---|---|
+| `npm run dev` | Run Next.js on port 3000 |
+| `npm run build` | Build the Next.js application |
+| `npm run start` | Serve a production Next.js build |
+| `npm run lint` | Run `next lint` |
 
-# Database
-npm run prisma:generate    # Generate Prisma Client
-npm run prisma:migrate     # Run database migrations
-npm run prisma:seed        # Seed database with sample data
-npm run prisma:studio      # Open Prisma Studio (database GUI)
-```
-
-### Frontend Commands
-
-```bash
-# Development
-npm run dev                # Start frontend in development mode (port 3001)
-npm run build              # Build frontend for production
-npm run start              # Start frontend in production mode
-
-# Code Quality
-npm run lint               # Run ESLint
-```
-
----
-
-## Authentication & Security
-
-### Authentication Strategy
-The application uses **JWT (JSON Web Token)** based authentication:
-
-1. User registers or logs in with email and password
-2. Backend validates credentials and generates JWT token
-3. Token contains user ID and role (encoded, not encrypted)
-4. Frontend stores token in localStorage
-5. All protected API requests include token in Authorization header
-6. Backend validates token on each request using JWT guard
-
-### Password Security
-- Passwords are hashed using **bcrypt** with salt rounds (10)
-- Plain text passwords are never stored in database
-- Password validation enforces minimum length requirements
-
-### Token Validation
-- JWT tokens are signed with secret key (JWT_SECRET)
-- Tokens expire after configured time (default: 7 days)
-- Invalid or expired tokens return 401 Unauthorized
-- Token payload includes: userId, email, role
-
-### Role-Based Access Control (RBAC)
-Two roles are implemented:
-- **ADMIN** (Provider) – Can manage providers, services, working hours, breaks
-- **USER** (Patient) – Can view providers, book appointments, view own appointments
-
-Protected routes use `@Roles()` decorator and `RolesGuard` to enforce permissions.
-
-### Additional Security Measures
-- CORS configuration restricts API access to frontend domain
-- Input validation on all endpoints using DTOs
-- SQL injection prevention through Prisma ORM
-- Rate limiting can be added using @nestjs/throttler (future enhancement)
-
----
-
-## Error Handling & Validation
-
-### Validation Strategy
-All incoming requests are validated using **class-validator** decorators in DTOs:
-
-```typescript
-// Example DTO
-export class CreateAppointmentDto {
-  @IsUUID()
-  providerId: string;
-
-  @IsUUID()
-  serviceId: string;
-
-  @IsISO8601()
-  startTime: string;
-
-  @IsISO8601()
-  endTime: string;
-}
-```
-
-Validation occurs automatically before reaching controller methods.
-
-### Error Handling
-Centralized exception handling using NestJS exception filters:
-
-- **ValidationException** – Returns 400 Bad Request with validation errors
-- **UnauthorizedException** – Returns 401 when authentication fails
-- **ForbiddenException** – Returns 403 when user lacks permissions
-- **NotFoundException** – Returns 404 when resource not found
-- **ConflictException** – Returns 409 for booking conflicts
-- **InternalServerErrorException** – Returns 500 for unexpected errors
-
-### Common Error Responses
-
-**400 Bad Request:**
-```json
-{
-  "statusCode": 400,
-  "message": ["startTime must be a valid ISO 8601 date string"],
-  "error": "Bad Request"
-}
-```
-
-**401 Unauthorized:**
-```json
-{
-  "statusCode": 401,
-  "message": "Invalid credentials",
-  "error": "Unauthorized"
-}
-```
-
-**409 Conflict:**
-```json
-{
-  "statusCode": 409,
-  "message": "Time slot is no longer available",
-  "error": "Conflict"
-}
-```
-
----
-
-## Testing
-
-### Testing Tools
-- **Jest** – Unit testing framework
-- **Supertest** – HTTP assertion library for E2E tests
-- **@nestjs/testing** – NestJS testing utilities
-
-### Running Tests
-
-```bash
-# Run all unit tests
-npm run test
-
-# Run tests in watch mode
-npm run test:watch
-
-# Run E2E tests
-npm run test:e2e
-
-# Generate coverage report
-npm run test:cov
-```
-
-### Test Coverage Areas
-- Authentication service (login, register, token validation)
-- Slot engine algorithm (various scenarios)
-- Appointment booking (race conditions, conflicts)
-- Working hours validation
-- Break management
-
----
+No test script or test/spec files were found in either application. No tests, lint commands, or production builds were run as part of this documentation update.
 
 ## Deployment
 
-### Backend Deployment (Render / Railway)
+`backend/render.yaml` defines a Render Node web service named `appointment-backend`; it runs `npm install`, Prisma client generation, and the Nest build, then deploys migrations before starting `dist/main`. The manifest sets `NODE_ENV=production` but does not define `DATABASE_URL`, `JWT_SECRET`, or frontend CORS origin; these must be provided in the Render service environment for a usable deployment.
 
-**Render:**
-1. Create new Web Service on Render
-2. Connect GitHub repository
-3. Configure build settings:
-   - **Build Command:** `cd backend && npm install && npm run build`
-   - **Start Command:** `cd backend && npm run start:prod`
-4. Add environment variables:
-   - `DATABASE_URL`
-   - `JWT_SECRET`
-   - `NODE_ENV=production`
-   - `FRONTEND_URL` (your Vercel URL)
-5. Deploy
+No frontend hosting configuration, database-host configuration, CI/CD workflow, or verified public deployment URL was found. The previous README referenced a Vercel demo, but it could not be verified during this review and is intentionally omitted.
 
-**Railway:**
-1. Create new project on Railway
-2. Connect GitHub repository
-3. Add PostgreSQL database service
-4. Configure environment variables (same as above)
-5. Deploy
+For a production frontend, configure `NEXT_PUBLIC_API_URL` to the deployed API's `/api` base URL. Configure backend `FRONTEND_URL` to the actual frontend origin and provide a strong `JWT_SECRET` and PostgreSQL `DATABASE_URL` through the hosting provider's secret/environment settings.
 
-### Frontend Deployment (Vercel)
+## Operational characteristics
 
-1. Import GitHub repository to Vercel
-2. Configure project settings:
-   - **Framework Preset:** Next.js
-   - **Root Directory:** `frontend`
-3. Add environment variable:
-   - `NEXT_PUBLIC_API_URL` (your backend URL)
-4. Deploy
+- The slot engine fetches the provider's selected-date scheduling data in one Prisma relation query and subtracts intervals in memory.
+- Prisma indexes support schedule, appointment, and analytics lookup patterns; these are query-supporting indexes, not measured performance results.
+- Appointment listing currently defaults to 100 rows and applies `take`/`skip` pagination in the service. The controller does not expose the limit or offset query parameters.
+- Dashboard statistics issue three database queries concurrently with `Promise.all`; monthly trend reads the month's appointments and groups them in process.
+- A `/health` endpoint returns a static status payload. No structured logging, metrics, tracing, caching, background jobs, or monitoring integration was found.
+- The booking write uses a Prisma transaction, but has no explicit lock or database-level non-overlap constraint.
 
-### Database Deployment (Supabase / Neon)
+## Known limitations and possible next steps
 
-**Supabase:**
-1. Create new project on Supabase
-2. Copy PostgreSQL connection string
-3. Update `DATABASE_URL` in backend environment variables
-4. Run migrations: `npm run prisma:migrate deploy`
+The following are observations about the current code, not claims that fixes are already implemented:
 
-**Neon:**
-1. Create new project on Neon
-2. Copy connection string
-3. Update `DATABASE_URL` in backend environment variables
-4. Run migrations: `npm run prisma:migrate deploy`
+- **Authorization:** Apply role and ownership checks to protected endpoints, and derive the booking user from the authenticated principal instead of trusting a submitted `userId`. Prevent public registration from assigning `ADMIN`.
+- **Booking integrity:** Validate service/provider association, slot membership, valid date order and duration, and use a database-level concurrency-safe strategy to prevent overlapping bookings.
+- **Recurring availability:** Expand recurring breaks and holidays into the requested date, or remove/clarify recurrence fields until supported.
+- **Validation and errors:** Add DTO validation for endpoints currently accepting plain types, validate slot query parameters, and normalize error responses.
+- **Registration consistency:** The frontend marks phone number optional, while the backend registration DTO and database schema require it.
+- **API docs and tests:** Add generated API documentation and automated unit/integration tests for auth, permissions, time zones, interval subtraction, and concurrent booking attempts.
+- **Configuration:** Align the backend port and CORS values in `.env.example` with the frontend development defaults; document/pin a supported Node.js version.
+- **Product documentation:** Add genuine screenshots and verify any hosted demo before publishing it as available.
 
-### Environment Handling in Production
-- Never commit `.env` files to version control
-- Use platform-specific environment variable management
-- Rotate JWT_SECRET regularly
-- Use strong database passwords
-- Enable SSL for database connections in production
+## Contributing and license
 
----
+There is no contribution guide, `CONTRIBUTING.md`, or standalone `LICENSE` file in the inspected repository. The previous README included an MIT License declaration and this copyright line, which are retained here pending a dedicated license file:
 
-## Future Improvements
-
-### Planned Features
-- Email notifications for appointment confirmations and reminders
-- SMS reminders using Twilio API
-- Google Calendar integration for automatic calendar sync
-- Multi-provider support with provider search and filtering
-- Recurring appointments (weekly, monthly)
-- Waitlist management for fully booked slots
-- Payment integration using Stripe
-- Admin dashboard with advanced analytics
-
-### Scalability Improvements
-- Redis caching for frequently accessed data (working hours, services)
-- Database read replicas for analytics queries
-- Rate limiting to prevent API abuse
-- WebSocket support for real-time slot updates
-- Microservices architecture for high-traffic scenarios
-
-### Performance Optimizations
-- Query optimization with database indexes
-- Lazy loading for large appointment lists
-- Pagination for all list endpoints
-- CDN integration for frontend assets
-- Database connection pooling
-
----
-
-## 🎬 Live Demo
-
-**🌐 Live Application:** [https://getsmartslots.vercel.app/](https://getsmartslots.vercel.app/)
-
-**Test the application with:**
-- Provider dashboard and analytics
-- Real-time slot availability
-- Appointment booking flow
-- Admin management features
-
-**Demo Features:**
-- ✅ Fully functional booking system
-- ✅ Real-time slot generation
-- ✅ Interactive dashboard with charts
-- ✅ Mobile-responsive design
-- ✅ Complete CRUD operations
-
----
-
-## 👨‍💻 Author
-
-**Mohammad Adnan**  
-*Full-Stack Developer | Backend Specialist*
-
-Passionate about building scalable, production-ready systems with modern technologies. This project showcases expertise in:
-- 🏗️ Enterprise-grade backend architecture
-- 🔐 Secure authentication and authorization
-- 💾 Database design and optimization
-- ⚡ Real-time algorithm development
-- 🎨 Full-stack application development
-
-### Connect With Me
-
-<div align="center">
-
-[![GitHub](https://img.shields.io/badge/GitHub-mdadnan2-181717?style=for-the-badge&logo=github)](https://github.com/mdadnan2/Smart-Appointment-Slot-Optimizer)
-[![LinkedIn](https://img.shields.io/badge/LinkedIn-Mohammad_Adnan-0077B5?style=for-the-badge&logo=linkedin)](https://www.linkedin.com/in/mohammadadnan01/)
-[![Portfolio](https://img.shields.io/badge/Portfolio-Visit_Site-FF5722?style=for-the-badge&logo=google-chrome)](https://mdadnan.vercel.app/)
-[![Live Demo](https://img.shields.io/badge/Live_Demo-GetSmartSlots-success?style=for-the-badge&logo=vercel)](https://getsmartslots.vercel.app/)
-
-</div>
-
-### 📫 Get In Touch
-- 💼 **LinkedIn:** [linkedin.com/in/mohammadadnan01](https://www.linkedin.com/in/mohammadadnan01/)
-- 🐙 **GitHub:** [github.com/mdadnan2](https://github.com/mdadnan2)
-- 🌐 **Portfolio:** [mdadnan.vercel.app](https://mdadnan.vercel.app/)
-- 🚀 **Live Project:** [getsmartslots.vercel.app](https://getsmartslots.vercel.app/)
-
----
-
-<div align="center">
-
-### ⭐ If you find this project useful, please consider giving it a star!
-
-**Built with ❤️ by Mohammad Adnan**
-
-</div>
-
----
-
-## 📄 License
-
+```text
 MIT License
 
 Copyright (c) 2026 Mohammad Adnan
 
-Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
 
-The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+Before contributing, open an issue or pull request in the [source repository](https://github.com/mdadnan2/IntelliSlot) with the proposed change and its validation details.
